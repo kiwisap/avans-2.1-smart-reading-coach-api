@@ -1,3 +1,4 @@
+import { DISMISS_REASONS } from '../advice/dismissReasons.js';
 import { nullableRef } from './helpers.js';
 import { USER_ROLES } from '../auth/roles.js';
 import {
@@ -307,12 +308,22 @@ export const sharedSchemas = [
     {
         $id: 'StudentSummary',
         type: 'object',
-        required: ['id', 'name', 'email', 'hasProfile'],
+        required: ['id', 'name', 'email', 'hasProfile', 'onList', 'read', 'xp', 'lastActiveAt'],
         properties: {
             id: uuid('Student id.'),
             name: text('Student name.'),
             email: text('Student email address.', { format: 'email' }),
             hasProfile: { type: 'boolean', description: 'Whether a reading profile was saved.' },
+            onList: { type: 'integer', description: 'Titles on the reading list.' },
+            read: { type: 'integer', description: 'Titles on the reading list marked as read.' },
+            xp: { type: 'integer', description: 'Feathers (XP) earned.' },
+            lastActiveAt: {
+                type: 'string',
+                format: 'date-time',
+                nullable: true,
+                description:
+                    'Last time the student earned XP (profile, list, reading, rating); null if never.',
+            },
         },
     },
     {
@@ -408,7 +419,7 @@ export const sharedSchemas = [
         $id: 'AdviceStats',
         type: 'object',
         description: 'Whether the advice helps, over the students a teacher follows.',
-        required: ['students', 'shown', 'added', 'catalogAlsoSuggested', 'bySource'],
+        required: ['students', 'shown', 'added', 'catalogAlsoSuggested', 'bySource', 'dismissed'],
         properties: {
             students: { type: 'integer' },
             shown: { type: 'integer', description: 'Different titles Bo showed.' },
@@ -432,6 +443,24 @@ export const sharedSchemas = [
                 properties: {
                     ai: { $ref: 'AdviceSourceStats#' },
                     rules: { $ref: 'AdviceSourceStats#' },
+                },
+            },
+            dismissed: {
+                type: 'object',
+                description: 'Tips waved away with "Niet voor mij", in total and per reason.',
+                required: ['total', 'byReason'],
+                properties: {
+                    total: { type: 'integer' },
+                    byReason: {
+                        type: 'object',
+                        required: [...DISMISS_REASONS, 'none'],
+                        properties: Object.fromEntries(
+                            [...DISMISS_REASONS, 'none'].map((reason) => [
+                                reason,
+                                { type: 'integer' },
+                            ]),
+                        ),
+                    },
                 },
             },
         },

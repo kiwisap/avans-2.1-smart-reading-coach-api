@@ -1,4 +1,6 @@
 import type { FastifyInstance } from 'fastify';
+import { DISMISS_REASONS } from '../advice/dismissReasons.js';
+import type { DismissTipDto } from '../dto/dismissTipDto.js';
 import { ok, problems, secured } from '../openapi/helpers.js';
 import { createBookRepository } from '../repositories/bookRepository.js';
 import { createProfileRepository } from '../repositories/profileRepository.js';
@@ -40,5 +42,67 @@ export default async function adviceRoutes(fastify: FastifyInstance): Promise<vo
     // Advice is based on the saved reading profile of the logged in student.
     fastify.get('/advice', { preHandler: fastify.authorize('student'), schema }, async (request) =>
         adviceService.getAdvice(request.user.sub, request.locale),
+    );
+
+    const bookParams = {
+        type: 'object',
+        required: ['bookId'],
+        properties: {
+            bookId: { type: 'string', minLength: 1, description: 'Catalog id of the tip.' },
+        },
+    };
+
+    const dismissSchema = {
+        tags: ['Advice'],
+        summary: 'Wave a tip of Bo away ("Niet voor mij")',
+        description:
+            'The title is not suggested again, and the AI model counts it as rejected. The reason ' +
+            'is optional; teachers see how often each reason comes up.',
+        security: secured,
+        params: bookParams,
+        body: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+                reason: { type: 'string', enum: [...DISMISS_REASONS], nullable: true },
+            },
+        },
+        response: {
+            204: { description: 'Dismissed.', type: 'null' },
+            ...problems(400, 401, 403, 404),
+        },
+    };
+
+    const undoSchema = {
+        tags: ['Advice'],
+        summary: 'Undo "Niet voor mij" for a tip',
+        security: secured,
+        params: bookParams,
+        response: {
+            204: { description: 'Restored.', type: 'null' },
+            ...problems(400, 401, 403, 404),
+        },
+    };
+
+    fastify.post<{ Params: { bookId: string }; Body: DismissTipDto }>(
+        '/advice/:bookId/dismissal',
+        { preHandler: fastify.authorize('student'), schema: dismissSchema },
+        async (request, reply) => {
+            await adviceService.dismiss(
+                request.user.sub,
+                request.params.bookId,
+                request.body?.reason ?? null,
+            );
+            return reply.code(204).send();
+        },
+    );
+
+    fastify.delete<{ Params: { bookId: string } }>(
+        '/advice/:bookId/dismissal',
+        { preHandler: fastify.authorize('student'), schema: undoSchema },
+        async (request, reply) => {
+            await adviceService.undoDismiss(request.user.sub, request.params.bookId);
+            return reply.code(204).send();
+        },
     );
 }

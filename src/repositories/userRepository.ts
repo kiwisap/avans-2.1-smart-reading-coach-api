@@ -1,5 +1,11 @@
 import { and, eq, ilike, or, sql } from 'drizzle-orm';
-import { readingProfiles, teacherStudents, users } from '../db/schema.js';
+import {
+    readingListItems,
+    readingProfiles,
+    teacherStudents,
+    users,
+    xpEvents,
+} from '../db/schema.js';
 import type { User } from '../entities/user.js';
 import type { Database } from '../db/types.js';
 import { cleanInfix, fullName } from '../auth/fullName.js';
@@ -82,7 +88,9 @@ export function createUserRepository(db: Database) {
             return removed.length > 0;
         },
 
-        // Students linked to a teacher, with a flag for whether their reading profile is filled in.
+        // Students linked to a teacher, with what a teacher needs at a glance: is the profile
+        // filled in, how much is on the reading list and read, the feathers, and when the student
+        // last did something (the last XP event: profile, adding, reading or rating a title).
         async findStudentsOfTeacher(teacherId: string) {
             return db
                 .select({
@@ -92,6 +100,19 @@ export function createUserRepository(db: Database) {
                     hasProfile: sql<boolean>`${readingProfiles.userId} IS NOT NULL`.mapWith(
                         Boolean,
                     ),
+                    onList: sql<number>`(select count(*) from ${readingListItems} where ${readingListItems.userId} = ${users.id})`.mapWith(
+                        Number,
+                    ),
+                    read: sql<number>`(select count(*) from ${readingListItems} where ${readingListItems.userId} = ${users.id} and ${readingListItems.status} = 'read')`.mapWith(
+                        Number,
+                    ),
+                    xp: sql<number>`(select coalesce(sum(${xpEvents.xp}), 0) from ${xpEvents} where ${xpEvents.userId} = ${users.id})`.mapWith(
+                        Number,
+                    ),
+                    lastActiveAt:
+                        sql<Date | null>`(select max(${xpEvents.createdAt}) from ${xpEvents} where ${xpEvents.userId} = ${users.id})`.mapWith(
+                            (value: unknown) => (value == null ? null : new Date(value as string)),
+                        ),
                 })
                 .from(teacherStudents)
                 .innerJoin(users, eq(teacherStudents.studentId, users.id))

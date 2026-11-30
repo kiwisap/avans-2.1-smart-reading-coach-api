@@ -1,11 +1,12 @@
-import type { AdviceStatsDto } from '../dto/adviceStatsDto.js';
+import { DISMISS_REASONS } from '../advice/dismissReasons.js';
+import type { AdviceStatsDto, DismissedCount } from '../dto/adviceStatsDto.js';
 import type { AdviceStatsRepository } from '../repositories/adviceStatsRepository.js';
 import type { UserRepository } from '../repositories/userRepository.js';
 
 interface Deps {
     adviceStatsRepository: Pick<
         AdviceStatsRepository,
-        'shownBySource' | 'itemsBySource' | 'ratingsBySource'
+        'shownBySource' | 'itemsBySource' | 'ratingsBySource' | 'dismissedByReason'
     >;
     userRepository: Pick<UserRepository, 'findStudentsOfTeacher'>;
 }
@@ -32,11 +33,12 @@ const toCount = ({ total, read, rated, stars }: Tally) => ({
 export function createAdviceStatsService({ adviceStatsRepository, userRepository }: Deps) {
     return {
         async getStats(teacherId: string): Promise<AdviceStatsDto> {
-            const [students, shownRows, itemRows, ratingRows] = await Promise.all([
+            const [students, shownRows, itemRows, ratingRows, dismissedRows] = await Promise.all([
                 userRepository.findStudentsOfTeacher(teacherId),
                 adviceStatsRepository.shownBySource(teacherId),
                 adviceStatsRepository.itemsBySource(teacherId),
                 adviceStatsRepository.ratingsBySource(teacherId),
+                adviceStatsRepository.dismissedByReason(teacherId),
             ]);
 
             const empty = (): Tally => ({ total: 0, read: 0, rated: 0, stars: 0 });
@@ -78,6 +80,17 @@ export function createAdviceStatsService({ adviceStatsRepository, userRepository
                 averageRating: average({ rated, stars }),
             });
 
+            const dismissed: DismissedCount = {
+                total: 0,
+                byReason: Object.fromEntries(
+                    [...DISMISS_REASONS, 'none'].map((reason) => [reason, 0]),
+                ) as DismissedCount['byReason'],
+            };
+            for (const row of dismissedRows) {
+                dismissed.total += row.total;
+                dismissed.byReason[row.reason ?? 'none'] += row.total;
+            }
+
             return {
                 students: students.length,
                 shown: models.ai.shown + models.rules.shown,
@@ -89,6 +102,7 @@ export function createAdviceStatsService({ adviceStatsRepository, userRepository
                 },
                 catalogAlsoSuggested,
                 bySource: { ai: toModel(models.ai), rules: toModel(models.rules) },
+                dismissed,
             };
         },
     };

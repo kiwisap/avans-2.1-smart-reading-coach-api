@@ -211,8 +211,29 @@ describe('DTOs follow the schemas', () => {
             added: { advice: count, catalog: count, teacher: count, unknown: count },
             catalogAlsoSuggested: 1,
             bySource: { ai: model, rules: model },
+            dismissed: {
+                total: 1,
+                byReason: {
+                    too_hard: 1,
+                    too_long: 0,
+                    not_interested: 0,
+                    already_read: 0,
+                    other: 0,
+                    none: 0,
+                },
+            },
         };
         assertValid('AdviceStats', stats);
+        assertValid('StudentSummary', {
+            id: '6f1c2c1e-6a0a-4b1e-9a3d-2f4c5b6a7d8e',
+            name: 'Samira Student',
+            email: 'samira@example.com',
+            hasProfile: true,
+            onList: 3,
+            read: 1,
+            xp: 120,
+            lastActiveAt: new Date().toISOString(),
+        });
     });
 
     it('rejects data that does not match', () => {

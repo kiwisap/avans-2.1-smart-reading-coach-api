@@ -1,6 +1,7 @@
-import { and, count, eq, sql, sum } from 'drizzle-orm';
+import { and, count, eq, isNotNull, sql, sum } from 'drizzle-orm';
 import { adviceSuggestions, bookRatings, readingListItems, teacherStudents } from '../db/schema.js';
 import type { Database } from '../db/types.js';
+import type { DismissReason } from '../advice/dismissReasons.js';
 import type { AdviceSource } from '../advice/sources.js';
 import type { ReadingListSource } from '../readingList/sources.js';
 
@@ -14,6 +15,11 @@ export interface ItemRow {
     suggestedBy: AdviceSource | null; // whether Bo showed the title before, and how
     total: number;
     read: number;
+}
+
+export interface DismissedRow {
+    reason: DismissReason | null;
+    total: number;
 }
 
 export interface RatingRow {
@@ -38,6 +44,22 @@ export function createAdviceStatsRepository(db: Database) {
                     ),
                 )
                 .groupBy(adviceSuggestions.source);
+        },
+
+        // Tips the students waved away with "Niet voor mij", per reason.
+        async dismissedByReason(teacherId: string): Promise<DismissedRow[]> {
+            return db
+                .select({ reason: adviceSuggestions.dismissReason, total: count() })
+                .from(adviceSuggestions)
+                .innerJoin(
+                    teacherStudents,
+                    and(
+                        eq(teacherStudents.studentId, adviceSuggestions.userId),
+                        eq(teacherStudents.teacherId, teacherId),
+                    ),
+                )
+                .where(isNotNull(adviceSuggestions.dismissedAt))
+                .groupBy(adviceSuggestions.dismissReason);
         },
 
         async itemsBySource(teacherId: string): Promise<ItemRow[]> {

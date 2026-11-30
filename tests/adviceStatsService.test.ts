@@ -1,19 +1,48 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { ItemRow, RatingRow, ShownRow } from '../src/repositories/adviceStatsRepository.js';
+import type {
+    DismissedRow,
+    ItemRow,
+    RatingRow,
+    ShownRow,
+} from '../src/repositories/adviceStatsRepository.js';
 import { createAdviceStatsService } from '../src/services/adviceStatsService.js';
 
-function setup(shown: ShownRow[], items: ItemRow[], ratings: RatingRow[]) {
+function setup(
+    shown: ShownRow[],
+    items: ItemRow[],
+    ratings: RatingRow[],
+    dismissed: DismissedRow[] = [],
+) {
     return createAdviceStatsService({
         adviceStatsRepository: {
             shownBySource: async () => shown,
             itemsBySource: async () => items,
             ratingsBySource: async () => ratings,
+            dismissedByReason: async () => dismissed,
         },
         userRepository: {
             findStudentsOfTeacher: async () => [
-                { id: 's1', name: 'A', email: 'a@x.nl', hasProfile: true },
-                { id: 's2', name: 'B', email: 'b@x.nl', hasProfile: false },
+                {
+                    id: 's1',
+                    name: 'A',
+                    email: 'a@x.nl',
+                    hasProfile: true,
+                    onList: 0,
+                    read: 0,
+                    xp: 0,
+                    lastActiveAt: null,
+                },
+                {
+                    id: 's2',
+                    name: 'B',
+                    email: 'b@x.nl',
+                    hasProfile: false,
+                    onList: 0,
+                    read: 0,
+                    xp: 0,
+                    lastActiveAt: null,
+                },
             ],
         },
     });
@@ -60,5 +89,23 @@ describe('adviceStatsService', () => {
             rated: 0,
             averageRating: null,
         });
+    });
+});
+
+describe('adviceStatsService with dismissed tips', () => {
+    it('counts the dismissed tips per reason', async () => {
+        const stats = await setup(
+            [],
+            [],
+            [],
+            [
+                { reason: 'too_hard', total: 2 },
+                { reason: null, total: 1 },
+            ],
+        ).getStats('t1');
+        assert.equal(stats.dismissed.total, 3);
+        assert.equal(stats.dismissed.byReason.too_hard, 2);
+        assert.equal(stats.dismissed.byReason.none, 1);
+        assert.equal(stats.dismissed.byReason.too_long, 0);
     });
 });

@@ -30,7 +30,9 @@
             "notFound": "Titel niet gevonden"
         },
         "advice": {
-            "profileRequired": "Vul eerst je leesprofiel in om advies te krijgen"
+            "profileRequired": "Vul eerst je leesprofiel in om advies te krijgen",
+            "notShown": "Bo heeft je deze titel niet als tip laten zien",
+            "notDismissed": "Deze tip was niet weggeklikt"
         },
         "profile": {
             "tooManyTopics": "Kies maximaal {{max}} onderwerpen",

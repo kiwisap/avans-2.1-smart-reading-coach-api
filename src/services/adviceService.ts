@@ -1,6 +1,7 @@
 import { HttpError } from '../errors.js';
 import { DEFAULT_LOCALE, t, type Locale } from '../i18n.js';
 import type { AiClient, AiHistoryItem } from '../advice/aiClient.js';
+import type { DismissReason } from '../advice/dismissReasons.js';
 import { buildReasons, buildStory, describeBook } from '../advice/motivation.js';
 import { allowedLevels, scoreBook } from '../advice/scoring.js';
 import type { AdviceDto } from '../dto/adviceDto.js';
@@ -31,7 +32,10 @@ interface Deps {
     profileRepository: Pick<ProfileRepository, 'findByUserId'>;
     bookRepository: Pick<BookRepository, 'findCandidates' | 'findByKeys' | 'findKeysByIds'>;
     readingListRepository: Pick<ReadingListRepository, 'listByUser'>;
-    suggestionRepository: Pick<SuggestionRepository, 'recordShown'>;
+    suggestionRepository: Pick<
+        SuggestionRepository,
+        'recordShown' | 'dismiss' | 'undoDismiss' | 'dismissedBookIds'
+    >;
     ratingRepository: Pick<RatingRepository, 'findForBooks' | 'peerRatings'>;
     synonymRepository: Pick<SynonymRepository, 'relatedTo'>;
     aiClient: AiClient | null;
@@ -131,23 +135,31 @@ export function createAdviceService({
             });
     }
 
-    // The reading list tells the model what the student already knows (read or saved).
+    // The reading list tells the model what the student already knows (read or saved), and the
+    // tips the student waved away tell it what he does not want.
     async function readingHistory(
         userId: string,
         items: ReadingListItem[],
+        dismissed: string[],
     ): Promise<AiHistoryItem[]> {
         const bookIds = items.map((item) => item.bookId);
         const [keys, ratings] = await Promise.all([
-            bookRepository.findKeysByIds(bookIds),
+            bookRepository.findKeysByIds([...bookIds, ...dismissed]),
             ratingRepository.findForBooks(userId, bookIds),
         ]);
         const stars = new Map(ratings.map((rating) => [rating.bookId, rating.rating]));
-        return items.flatMap((item) => {
+        const fromList = items.flatMap((item): AiHistoryItem[] => {
             const key = keys.get(item.bookId);
             if (!key) return [];
             const rating = stars.get(item.bookId);
             return [rating ? { key, status: item.status, rating } : { key, status: item.status }];
         });
+        const onList = new Set(bookIds);
+        const waved = dismissed.flatMap((bookId): AiHistoryItem[] => {
+            const key = keys.get(bookId);
+            return key && !onList.has(bookId) ? [{ key, status: 'dismissed' }] : [];
+        });
+        return [...fromList, ...waved];
     }
 
     // Advice from the AI model. Returns null when the service is missing, fails, or recommends
@@ -155,6 +167,7 @@ export function createAdviceService({
     async function aiAdvice(
         userId: string,
         items: ReadingListItem[],
+        dismissed: string[],
         profile: ProfileData,
         locale: Locale,
         onList: Set<string>,
@@ -163,7 +176,7 @@ export function createAdviceService({
         if (!aiClient) return null;
         const recommendations = await aiClient.recommend(
             profile,
-            await readingHistory(userId, items),
+            await readingHistory(userId, items, dismissed),
             MAX_SUGGESTIONS,
         );
         if (!recommendations) return null;
@@ -202,13 +215,15 @@ export function createAdviceService({
                 throw new HttpError(409, 'advice.profileRequired');
             }
 
-            const [items, peers] = await Promise.all([
+            const [items, peers, dismissed] = await Promise.all([
                 readingListRepository.listByUser(userId),
                 ratingRepository.peerRatings(userId, profile.languageLevel, profile.topics),
+                suggestionRepository.dismissedBookIds(userId),
             ]);
-            const onList = new Set(items.map((item) => item.bookId));
+            // Never again: what is on the reading list, and what the student waved away.
+            const onList = new Set([...items.map((item) => item.bookId), ...dismissed]);
 
-            const fromAi = await aiAdvice(userId, items, profile, locale, onList, peers);
+            const fromAi = await aiAdvice(userId, items, dismissed, profile, locale, onList, peers);
             const advice: AdviceDto = fromAi
                 ? { source: 'ai', suggestions: fromAi }
                 : {
@@ -224,6 +239,17 @@ export function createAdviceService({
                 );
             }
             return advice;
+        },
+
+        // "Niet voor mij": the tip is not shown again and counts as rejected for the AI model.
+        async dismiss(userId: string, bookId: string, reason: DismissReason | null = null) {
+            const found = await suggestionRepository.dismiss(userId, bookId, reason);
+            if (!found) throw new HttpError(404, 'advice.notShown');
+        },
+
+        async undoDismiss(userId: string, bookId: string) {
+            const found = await suggestionRepository.undoDismiss(userId, bookId);
+            if (!found) throw new HttpError(404, 'advice.notDismissed');
         },
     };
 }

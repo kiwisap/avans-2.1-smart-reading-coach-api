@@ -695,7 +695,11 @@
                     "id",
                     "name",
                     "email",
-                    "hasProfile"
+                    "hasProfile",
+                    "onList",
+                    "read",
+                    "xp",
+                    "lastActiveAt"
                 ],
                 "properties": {
                     "id": {
@@ -715,6 +719,24 @@
                     "hasProfile": {
                         "type": "boolean",
                         "description": "Whether a reading profile was saved."
+                    },
+                    "onList": {
+                        "type": "integer",
+                        "description": "Titles on the reading list."
+                    },
+                    "read": {
+                        "type": "integer",
+                        "description": "Titles on the reading list marked as read."
+                    },
+                    "xp": {
+                        "type": "integer",
+                        "description": "Feathers (XP) earned."
+                    },
+                    "lastActiveAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true,
+                        "description": "Last time the student earned XP (profile, list, reading, rating); null if never."
                     }
                 }
             },
@@ -953,7 +975,8 @@
                     "shown",
                     "added",
                     "catalogAlsoSuggested",
-                    "bySource"
+                    "bySource",
+                    "dismissed"
                 ],
                 "properties": {
                     "students": {
@@ -1002,6 +1025,50 @@
                             },
                             "rules": {
                                 "$ref": "#/components/schemas/AdviceSourceStats"
+                            }
+                        }
+                    },
+                    "dismissed": {
+                        "type": "object",
+                        "description": "Tips waved away with \"Niet voor mij\", in total and per reason.",
+                        "required": [
+                            "total",
+                            "byReason"
+                        ],
+                        "properties": {
+                            "total": {
+                                "type": "integer"
+                            },
+                            "byReason": {
+                                "type": "object",
+                                "required": [
+                                    "too_hard",
+                                    "too_long",
+                                    "not_interested",
+                                    "already_read",
+                                    "other",
+                                    "none"
+                                ],
+                                "properties": {
+                                    "too_hard": {
+                                        "type": "integer"
+                                    },
+                                    "too_long": {
+                                        "type": "integer"
+                                    },
+                                    "not_interested": {
+                                        "type": "integer"
+                                    },
+                                    "already_read": {
+                                        "type": "integer"
+                                    },
+                                    "other": {
+                                        "type": "integer"
+                                    },
+                                    "none": {
+                                        "type": "integer"
+                                    }
+                                }
                             }
                         }
                     }
@@ -2620,6 +2687,169 @@
                     },
                     "409": {
                         "description": "Conflict with the current state.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/advice/{bookId}/dismissal": {
+            "post": {
+                "summary": "Wave a tip of Bo away (\"Niet voor mij\")",
+                "tags": [
+                    "Advice"
+                ],
+                "description": "The title is not suggested again, and the AI model counts it as rejected. The reason is optional; teachers see how often each reason comes up.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "properties": {
+                                    "reason": {
+                                        "type": "string",
+                                        "enum": [
+                                            "too_hard",
+                                            "too_long",
+                                            "not_interested",
+                                            "already_read",
+                                            "other"
+                                        ],
+                                        "nullable": true
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "schema": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "in": "path",
+                        "name": "bookId",
+                        "required": true,
+                        "description": "Catalog id of the tip."
+                    }
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Dismissed."
+                    },
+                    "400": {
+                        "description": "Invalid input.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not logged in, or the token is invalid or expired.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The role of this user is not allowed to do this.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "summary": "Undo \"Niet voor mij\" for a tip",
+                "tags": [
+                    "Advice"
+                ],
+                "parameters": [
+                    {
+                        "schema": {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        "in": "path",
+                        "name": "bookId",
+                        "required": true,
+                        "description": "Catalog id of the tip."
+                    }
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Restored."
+                    },
+                    "400": {
+                        "description": "Invalid input.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not logged in, or the token is invalid or expired.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The role of this user is not allowed to do this.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProblemDetails"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found.",
                         "content": {
                             "application/problem+json": {
                                 "schema": {

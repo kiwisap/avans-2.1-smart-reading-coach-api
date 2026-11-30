@@ -14,6 +14,14 @@ export interface AdviceSourceStats {
     averageRating: number | null;
 }
 
+import type { DismissReason } from '../advice/dismissReasons.js';
+
+// Tips waved away with "Niet voor mij": in total and per reason ("none" when no reason was given).
+export interface DismissedCount {
+    total: number;
+    byReason: Record<DismissReason | 'none', number>;
+}
+
 export interface AdviceStatsDto {
     students: number;
     shown: number; // different titles Bo showed, over all students
@@ -25,4 +33,5 @@ export interface AdviceStatsDto {
     };
     catalogAlsoSuggested: number; // added from the catalog, while Bo had shown the title too
     bySource: { ai: AdviceSourceStats; rules: AdviceSourceStats };
+    dismissed: DismissedCount;
 }

@@ -9,7 +9,7 @@ import type { ReadingStatus } from '../readingList/statuses.js';
 // A title the student already has on the reading list, identified by the catalog key.
 export interface AiHistoryItem {
     key: string;
-    status: ReadingStatus;
+    status: ReadingStatus | 'dismissed'; // dismissed: waved away with "Niet voor mij"
     rating?: number; // 1 to 5 stars the student gave, the model weighs it in
 }
 

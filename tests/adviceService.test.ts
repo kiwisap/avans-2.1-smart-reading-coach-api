@@ -108,10 +108,20 @@ function setup({
     const profileRepository = { findByUserId: async () => profile };
     const readingListRepository = { listByUser: async () => readingList };
     const shown: { bookIds: string[]; source: string }[] = [];
+    const shownIds = new Set<string>();
+    const dismissed = new Map<string, string | null>();
     const suggestionRepository = {
         recordShown: async (_userId: string, bookIds: string[], source: string) => {
             shown.push({ bookIds, source });
+            for (const bookId of bookIds) shownIds.add(bookId);
         },
+        dismiss: async (_userId: string, bookId: string, reason: string | null) => {
+            if (!shownIds.has(bookId)) return false;
+            dismissed.set(bookId, reason);
+            return true;
+        },
+        undoDismiss: async (_userId: string, bookId: string) => dismissed.delete(bookId),
+        dismissedBookIds: async () => [...dismissed.keys()],
     };
     const ratingRepository = {
         findForBooks: async (userId: string, bookIds: string[]) =>
@@ -145,7 +155,7 @@ function setup({
         synonymRepository,
         aiClient,
     });
-    return Object.assign(service, { shown });
+    return Object.assign(service, { shown, dismissed });
 }
 
 // A fake AI service that records what it was asked and answers with the given recommendations.
@@ -350,5 +360,44 @@ describe('adviceService with ratings of students like this one', () => {
         );
         assert.ok(suggestions[1]?.reasons.at(-1)?.includes('4,5'));
         assert.match(suggestions[1]?.motivation ?? '', /^Het gaat over oorlog\. .*4,5/);
+    });
+});
+
+describe('adviceService with "Niet voor mij"', () => {
+    it('never shows a dismissed tip again', async () => {
+        const service = setup();
+        const first = await service.getAdvice('u1');
+        const waved = first.suggestions[0]?.id ?? '';
+        await service.dismiss('u1', waved, 'too_hard');
+        const again = await service.getAdvice('u1');
+        assert.ok(!again.suggestions.some((s) => s.id === waved));
+        assert.equal(service.dismissed.get(waved), 'too_hard');
+    });
+
+    it('sends a dismissed tip to the AI model as rejected', async () => {
+        const { client, calls } = fakeAi([
+            recommendation(humor, 'Het gaat over humor.'),
+            recommendation(oorlog, 'Het gaat over oorlog.'),
+            recommendation(liefde, 'Het gaat over liefde.'),
+        ]);
+        const service = setup({ aiClient: client });
+        await service.getAdvice('u1');
+        await service.dismiss('u1', humor.id);
+        await service.getAdvice('u1');
+        assert.deepEqual(calls.at(-1)?.history, [{ key: keyOf(humor), status: 'dismissed' }]);
+    });
+
+    it('refuses to dismiss a title Bo never showed', async () => {
+        await assert.rejects(() => setup().dismiss('u1', 'nope'), { statusCode: 404 });
+    });
+
+    it('can undo a dismissal', async () => {
+        const service = setup();
+        const first = await service.getAdvice('u1');
+        const waved = first.suggestions[0]?.id ?? '';
+        await service.dismiss('u1', waved);
+        await service.undoDismiss('u1', waved);
+        assert.equal(service.dismissed.size, 0);
+        await assert.rejects(() => service.undoDismiss('u1', waved), { statusCode: 404 });
     });
 });

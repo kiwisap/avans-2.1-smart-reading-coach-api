@@ -10,6 +10,7 @@ import {
     uuid,
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
+import { DISMISS_REASONS } from '../advice/dismissReasons.js';
 import { ADVICE_SOURCES } from '../advice/sources.js';
 import { USER_ROLES } from '../auth/roles.js';
 import {
@@ -30,6 +31,7 @@ export const readingStatus = pgEnum('reading_status', READING_STATUSES);
 export const readingListSource = pgEnum('reading_list_source', READING_LIST_SOURCES);
 export const adviceSource = pgEnum('advice_source', ADVICE_SOURCES);
 export const xpReason = pgEnum('xp_reason', XP_REASONS);
+export const dismissReason = pgEnum('dismiss_reason', DISMISS_REASONS);
 
 export const users = pgTable('users', {
     id: uuid('id').primaryKey().defaultRandom(),
@@ -90,7 +92,7 @@ export const readingListItems = pgTable(
 );
 
 // Every title Bo has shown a student, to measure whether the advice helps: how many of the
-// shown titles end up on the reading list and get read.
+// shown titles end up on the reading list and get read, and which ones the student waved away.
 export const adviceSuggestions = pgTable(
     'advice_suggestions',
     {
@@ -101,6 +103,10 @@ export const adviceSuggestions = pgTable(
         source: adviceSource('source').notNull(), // ai or rules, the first time it was shown
         firstShownAt: timestamp('first_shown_at', { withTimezone: true }).notNull().defaultNow(),
         lastShownAt: timestamp('last_shown_at', { withTimezone: true }).notNull().defaultNow(),
+        // "Niet voor mij": the student does not want this tip. It is not shown again, and the AI
+        // model gets it as a rejected title.
+        dismissedAt: timestamp('dismissed_at', { withTimezone: true }),
+        dismissReason: dismissReason('dismiss_reason'),
     },
     (table) => [primaryKey({ columns: [table.userId, table.bookId] })],
 );

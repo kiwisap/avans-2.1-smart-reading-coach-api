@@ -45,7 +45,16 @@ function setup(links: [string, string][] = [['t1', 's1']]) {
         isLinked: async (teacherId: string, studentId: string) =>
             linkSet.has(`${teacherId}:${studentId}`),
         findStudentsOfTeacher: async () => [
-            { id: 's1', name: 'Student', email: 's1@example.com', hasProfile: false },
+            {
+                id: 's1',
+                name: 'Student',
+                email: 's1@example.com',
+                hasProfile: false,
+                onList: 0,
+                read: 0,
+                xp: 0,
+                lastActiveAt: null,
+            },
         ],
         linkStudentToTeacher: async (teacherId: string, studentId: string) => {
             linkSet.add(`${teacherId}:${studentId}`);
