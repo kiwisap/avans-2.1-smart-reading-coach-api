@@ -2720,7 +2720,8 @@
                                             "too_long",
                                             "not_interested",
                                             "already_read",
-                                            "other"
+                                            "other",
+                                            null
                                         ],
                                         "nullable": true
                                     }

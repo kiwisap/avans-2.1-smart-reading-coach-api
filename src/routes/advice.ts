@@ -64,7 +64,8 @@ export default async function adviceRoutes(fastify: FastifyInstance): Promise<vo
             type: 'object',
             additionalProperties: false,
             properties: {
-                reason: { type: 'string', enum: [...DISMISS_REASONS], nullable: true },
+                // null must be in the enum too: nullable alone does not let null pass an enum.
+                reason: { type: 'string', enum: [...DISMISS_REASONS, null], nullable: true },
             },
         },
         response: {
